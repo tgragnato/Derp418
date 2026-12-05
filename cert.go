@@ -61,9 +61,9 @@ func filterLogf(inner logger.Logf, filters ...logFilter) logger.Logf {
 }
 
 // tlsConfig returns mgr's TLS config, serving ECDSA certificates only, for the
-// hosts of domains, and following the TLSRef "modern" guideline (v6.0): TLS 1.3
-// only, post-quantum hybrid key exchange preferred. HTTP/1.1 only (plus the
-// ACME TLS-ALPN challenge), as DERP upgrades the connection.
+// hosts of domains, with TLS 1.3 and post-quantum key exchange only.
+// HTTP/1.1 only (plus the ACME TLS-ALPN challenge), as DERP upgrades the
+// connection.
 func tlsConfig(mgr *autocert.Manager, domains *domainSet) *tls.Config {
 	cfg := mgr.TLSConfig()
 
@@ -88,8 +88,8 @@ func tlsConfig(mgr *autocert.Manager, domains *domainSet) *tls.Config {
 	cfg.MinVersion = tls.VersionTLS13
 	cfg.CurvePreferences = []tls.CurveID{
 		tls.X25519MLKEM768,
-		tls.X25519,
-		tls.CurveP384,
+		tls.SecP384r1MLKEM1024,
+		tls.MLKEM1024,
 	}
 	cfg.NextProtos = []string{"http/1.1", acme.ALPNProto}
 

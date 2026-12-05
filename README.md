@@ -16,8 +16,8 @@ Let's Encrypt). In return it adds a few behaviours of its own:
   its direct subdomains
   with a Let's Encrypt certificate for each, and redirects everything that is
   not DERP to a single apex domain. More deeply nested names are refused.
-- **Modern TLS only.** TLS 1.3, ECDSA certificates, post-quantum hybrid key
-  exchange preferred, no HTTP/2. No RSA, ever.
+- **Modern TLS only.** TLS 1.3, ECDSA certificates, and post-quantum key
+  exchange required, with no classical fallback or HTTP/2. No RSA, ever.
 - **State in one directory.** The node key and the certificates live in a
   data directory you can back up.
 
@@ -30,6 +30,12 @@ Let's Encrypt). In return it adds a few behaviours of its own:
 | 3478 | UDP | STUN |
 
 All three addresses can be changed with flags.
+
+TLS clients, including Tailscale clients, must support at least one of
+X25519MLKEM768, SecP384r1MLKEM1024, or MLKEM1024 or their handshake will fail.
+The first two are hybrid key exchanges; MLKEM1024 is purely post-quantum.
+Certificate authentication still uses classical ECDSA, not post-quantum
+signatures.
 
 ### Which hosts are served
 
@@ -57,6 +63,10 @@ refused, and it is kept out of the log, since scanners produce plenty of them.
 
 Certificates come from Let's Encrypt through ACME, using the TLS-ALPN-01 or
 HTTP-01 challenge, so ports 443 and 80 must be reachable from the Internet.
+TLS-ALPN-01 validators must also support at least one of the configured key
+exchanges. If they do not, the manager can try HTTP-01 instead, provided port 80
+is reachable; certificate issuance and renewal should be verified before
+relying on this setup.
 
 - One certificate per host, **obtained on the first connection** to it and
   renewed automatically.

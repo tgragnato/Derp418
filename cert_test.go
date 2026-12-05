@@ -251,7 +251,7 @@ func TestTLSConfig(t *testing.T) {
 		t.Errorf("MinVersion = %#x, want TLS 1.3", cfg.MinVersion)
 	}
 
-	wantCurves := []tls.CurveID{tls.X25519MLKEM768, tls.X25519, tls.CurveP384}
+	wantCurves := []tls.CurveID{tls.X25519MLKEM768, tls.SecP384r1MLKEM1024, tls.MLKEM1024}
 	if !reflect.DeepEqual(cfg.CurvePreferences, wantCurves) {
 		t.Errorf("CurvePreferences = %v, want %v", cfg.CurvePreferences, wantCurves)
 	}
@@ -263,6 +263,69 @@ func TestTLSConfig(t *testing.T) {
 
 	if cfg.GetCertificate == nil {
 		t.Error("GetCertificate is nil")
+	}
+}
+
+func TestTLSKeyExchange(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	cache := autocert.DirCache(dir)
+	cacheCert(t, cache, testHost, testHost, false)
+	cacheCert(t, cache, testHost+"+token", testHost, false)
+	addr := serveTLS(t, newTestTLSConfig(t, dir))
+
+	cases := []struct {
+		name      string
+		curves    []tls.CurveID
+		protos    []string
+		wantCurve tls.CurveID
+		wantProto string
+	}{
+		{"X25519MLKEM768", []tls.CurveID{tls.X25519MLKEM768}, nil, tls.X25519MLKEM768, ""},
+		{"SecP384r1MLKEM1024", []tls.CurveID{tls.SecP384r1MLKEM1024}, nil, tls.SecP384r1MLKEM1024, ""},
+		{"MLKEM1024", []tls.CurveID{tls.MLKEM1024}, nil, tls.MLKEM1024, ""},
+		{"hybrid and classical", []tls.CurveID{tls.X25519, tls.X25519MLKEM768}, nil, tls.X25519MLKEM768, ""},
+		{"P-384 hybrid and classical", []tls.CurveID{tls.CurveP384, tls.SecP384r1MLKEM1024}, nil, tls.SecP384r1MLKEM1024, ""},
+		{"pure PQ and classical", []tls.CurveID{tls.X25519, tls.MLKEM1024}, nil, tls.MLKEM1024, ""},
+		{
+			"TLS-ALPN challenge", []tls.CurveID{tls.X25519MLKEM768},
+			[]string{acme.ALPNProto}, tls.X25519MLKEM768, acme.ALPNProto,
+		},
+		{"X25519 only", []tls.CurveID{tls.X25519}, nil, 0, ""},
+		{"P-256 only", []tls.CurveID{tls.CurveP256}, nil, 0, ""},
+		{"P-384 only", []tls.CurveID{tls.CurveP384}, nil, 0, ""},
+		{"other hybrid only", []tls.CurveID{tls.SecP256r1MLKEM768}, nil, 0, ""},
+	}
+	for _, tcase := range cases {
+		t.Run(tcase.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg := clientConfig(testHost)
+			cfg.CurvePreferences = tcase.curves
+			cfg.NextProtos = tcase.protos
+
+			state, err := dialTLS(t.Context(), addr, cfg)
+			if tcase.wantCurve == 0 {
+				if err == nil {
+					t.Error("handshake succeeded with an unsupported key exchange")
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if state.CurveID != tcase.wantCurve {
+				t.Errorf("negotiated key exchange = %v, want %v", state.CurveID, tcase.wantCurve)
+			}
+
+			if state.NegotiatedProtocol != tcase.wantProto {
+				t.Errorf("negotiated protocol = %q, want %q", state.NegotiatedProtocol, tcase.wantProto)
+			}
+		})
 	}
 }
 
@@ -415,20 +478,26 @@ func TestFilterLogf(t *testing.T) {
 		t.Run(tcase.name, func(t *testing.T) {
 			t.Parallel()
 
-			var got []string
-
-			filterLogf(func(format string, args ...any) {
-				got = append(got, fmt.Sprintf(format, args...))
-			}, httpServerLogFilters()...)("%s", tcase.line)
-
-			if kept := len(got) == 1; kept != tcase.wantKept {
-				t.Fatalf("kept = %v (%q), want %v", kept, got, tcase.wantKept)
-			}
-
-			if tcase.wantKept && got[0] != tcase.line {
-				t.Errorf("line changed: %q", got[0])
-			}
+			checkFilteredLog(t, tcase.line, tcase.wantKept)
 		})
+	}
+}
+
+func checkFilteredLog(t *testing.T, line string, wantKept bool) {
+	t.Helper()
+
+	var got []string
+
+	filterLogf(func(format string, args ...any) {
+		got = append(got, fmt.Sprintf(format, args...))
+	}, httpServerLogFilters()...)("%s", line)
+
+	if kept := len(got) == 1; kept != wantKept {
+		t.Fatalf("kept = %v (%q), want %v", kept, got, wantKept)
+	}
+
+	if wantKept && got[0] != line {
+		t.Errorf("line changed: %q", got[0])
 	}
 }
 
