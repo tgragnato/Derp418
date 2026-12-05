@@ -26,6 +26,7 @@ func httpServerLogFilters() []logFilter {
 		{contains: "", suffix: ": " + errHostNotServed.Error()},
 		{contains: ": tls: client offered only unsupported versions:", suffix: ""},
 		{contains: ": tls: no cipher suite supported by both client and server", suffix: ""},
+		{contains: "tls: no key exchanges supported by both client and server", suffix: ""},
 		{contains: "", suffix: ": client sent an HTTP request to an HTTPS server"},
 	}
 }

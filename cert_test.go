@@ -388,6 +388,11 @@ func TestFilterLogf(t *testing.T) {
 			false,
 		},
 		{
+			"no common key exchange",
+			"http: TLS handshake error from 192.0.2.1:5000: tls: no key exchanges supported by both client and server\n",
+			false,
+		},
+		{
 			"plain HTTP on HTTPS",
 			"http: TLS handshake error from 192.0.2.1:5000: client sent an HTTP request to an HTTPS server\n",
 			false,
