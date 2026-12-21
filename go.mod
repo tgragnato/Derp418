@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/coder/websocket v1.8.16
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	tailscale.com v1.106.7
 )
 
